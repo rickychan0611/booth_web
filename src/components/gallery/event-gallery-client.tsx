@@ -4,7 +4,6 @@ import { Download, ImageIcon, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { EventPhotoViewer } from "@/components/gallery/event-photo-viewer";
 
 const PAGE_SIZE = 20;
 
@@ -56,7 +55,6 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
   const [isExporting, setIsExporting] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [deletingTicketId, setDeletingTicketId] = useState<string | null>(null);
-  const [selectedPhoto, setSelectedPhoto] = useState<GallerySession | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
 
@@ -280,14 +278,13 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
           {photos.map((session, index) => (
             <article
               key={session.ticketId}
-              className="event-gallery-tile mb-5 break-inside-avoid overflow-hidden rounded-lg bg-white shadow-sm lg:mb-6"
+              className="event-gallery-tile relative mb-5 break-inside-avoid overflow-hidden rounded-lg bg-white shadow-sm lg:mb-6"
               style={{ animationDelay: `${Math.min(index, 18) * 45}ms` }}
             >
-              <button
-                type="button"
-                onClick={() => setSelectedPhoto(session)}
-                aria-label={`Enlarge photo ${session.queueNumber}`}
-                className="flex w-full cursor-zoom-in justify-center bg-neutral-200/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-neutral-950"
+              <Link
+                href={session.galleryUrl}
+                aria-label={`View photo ${session.queueNumber}`}
+                className="flex w-full justify-center bg-neutral-200/60 after:absolute after:inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-neutral-950"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -299,12 +296,12 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
                   decoding="async"
                   className="block h-auto max-h-[65svh] w-auto max-w-full object-contain sm:max-h-[480px]"
                 />
-              </button>
+              </Link>
               <div className="flex min-h-14 flex-wrap items-center gap-3 px-3 py-2">
                 <span className="mr-auto text-sm font-semibold text-neutral-600">Photo #{session.queueNumber}</span>
                 <Link
                   href={session.galleryUrl}
-                  className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
+                  className="relative z-10 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
                 >
                   View gallery
                 </Link>
@@ -314,7 +311,7 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
                     onClick={() => void deleteSession(session)}
                     disabled={deletingTicketId === session.ticketId}
                     aria-label={`Delete all files in photo ${session.queueNumber}`}
-                    className="grid h-11 w-11 place-items-center rounded-md bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60"
+                    className="relative z-10 grid h-11 w-11 place-items-center rounded-md bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60"
                   >
                     <Trash2 size={18} />
                   </button>
@@ -333,14 +330,6 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
           ) : null}
         </div>
       </div>
-      {selectedPhoto?.preview ? (
-        <EventPhotoViewer
-          photo={selectedPhoto.preview}
-          queueNumber={selectedPhoto.queueNumber}
-          galleryUrl={selectedPhoto.galleryUrl}
-          onClose={() => setSelectedPhoto(null)}
-        />
-      ) : null}
     </main>
   );
 }
