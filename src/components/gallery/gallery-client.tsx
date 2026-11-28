@@ -5,6 +5,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GalleryFooter, GalleryHeader } from "@/components/gallery/gallery-chrome";
 import { loadShareFile, tryNativeShareAsset, type GalleryAsset } from "@/components/gallery/gallery-share";
+import { clearGalleryCache, fetchGalleryData } from "@/components/gallery/gallery-cache";
+
+type GalleryData = {
+  event: { id: string; name: string; bannerUrl?: string | null; bannerLinkUrl?: string | null };
+  assets: GalleryAsset[];
+  ticket?: { queueNumber: number } | null;
+};
 
 function isVideoAsset(asset: GalleryAsset) {
   return asset.kind === "video" || asset.contentType.startsWith("video/");
@@ -47,14 +54,11 @@ export function GalleryClient({
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadGallery() {
       try {
-        const response = await fetch(`/api/gallery/${galleryToken}`);
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error ?? "Gallery not found");
-        }
+        const data = await fetchGalleryData<GalleryData>(`/api/gallery/${galleryToken}`);
+        if (cancelled) return;
 
         setEventName(data.event.name);
         setEventId(data.event.id);
@@ -63,13 +67,14 @@ export function GalleryClient({
         setAssets(data.assets);
         setQueueNumber(data.ticket?.queueNumber ?? null);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Gallery not found");
+        if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Gallery not found");
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
     loadGallery();
+    return () => { cancelled = true; };
   }, [galleryToken]);
 
   useEffect(() => {
@@ -133,6 +138,7 @@ export function GalleryClient({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not delete file");
 
+      clearGalleryCache();
       setAssets((current) => current.filter((item) => item.id !== asset.id));
       setShareFilesById((current) => {
         const next = { ...current };
