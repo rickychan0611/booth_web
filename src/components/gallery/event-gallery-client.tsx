@@ -4,6 +4,7 @@ import { Download, ImageIcon, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { clearGalleryCache, fetchGalleryData, readGalleryCache, writeGalleryCache } from "@/components/gallery/gallery-cache";
 
 const PAGE_SIZE = 20;
 
@@ -34,6 +35,14 @@ type Pagination = {
   totalAssets: number;
 };
 
+type EventGalleryData = {
+  event: { name: string };
+  sessions: GallerySession[];
+  pagination: Pagination;
+};
+
+type EventGalleryView = EventGalleryData & { search: string };
+
 function csvCell(value: string | number | null | undefined) {
   const stringValue = value === null || value === undefined ? "" : String(value);
   return `"${stringValue.replace(/"/g, '""')}"`;
@@ -57,6 +66,9 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
   const [deletingTicketId, setDeletingTicketId] = useState<string | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
+  const restoredViewRef = useRef(false);
+  const loadedRequestRef = useRef("");
+  const loadedSessionsRef = useRef<{ search: string; sessions: GallerySession[] }>({ search: "", sessions: [] });
 
   const loadEventGallery = useCallback(async (requestedPage: number, searchQuery: string) => {
     const requestId = ++requestIdRef.current;
@@ -70,21 +82,19 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
       });
       if (searchQuery) params.set("search", searchQuery);
 
-      const response = await fetch(`/api/gallery/event/${eventId}?${params.toString()}`);
-      const data = await response.json();
-
-      if (!response.ok) throw new Error(data.error ?? "Event gallery not found");
+      const data = await fetchGalleryData<EventGalleryData>(`/api/gallery/event/${eventId}?${params.toString()}`);
       if (requestId !== requestIdRef.current) return;
 
+      const previous = loadedSessionsRef.current;
+      const merged = requestedPage === 1 || previous.search !== searchQuery
+        ? data.sessions
+        : [...previous.sessions, ...data.sessions];
+      const nextSessions = Array.from(new Map(merged.map((session) => [session.ticketId, session])).values());
+      loadedSessionsRef.current = { search: searchQuery, sessions: nextSessions };
+      writeGalleryCache(`event-view:${eventId}`, { ...data, sessions: nextSessions, search: searchQuery });
+      loadedRequestRef.current = `${eventId}:${requestedPage}:${searchQuery}`;
       setEventName(data.event.name);
-      setSessions((current) => {
-        const merged = requestedPage === 1 ? data.sessions : [...current, ...data.sessions];
-        return Array.from(
-          new Map(
-            (merged as GallerySession[]).map((session) => [session.ticketId, session]),
-          ).values(),
-        );
-      });
+      setSessions(nextSessions);
       setPagination(data.pagination);
       setPage(data.pagination.page);
     } catch (loadError) {
@@ -120,11 +130,31 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
+      if (!restoredViewRef.current) {
+        restoredViewRef.current = true;
+        const saved = readGalleryCache<EventGalleryView>(`event-view:${eventId}`);
+        if (saved) {
+          loadedRequestRef.current = `${eventId}:${saved.pagination.page}:${saved.search}`;
+          loadedSessionsRef.current = { search: saved.search, sessions: saved.sessions };
+          setEventName(saved.event.name);
+          setSessions(saved.sessions);
+          setPagination(saved.pagination);
+          setPage(saved.pagination.page);
+          setSearch(saved.search);
+          setDebouncedSearch(saved.search);
+          setIsLoading(false);
+          return;
+        }
+      }
+      if (loadedRequestRef.current === `${eventId}:${page}:${debouncedSearch}`) return;
       void loadEventGallery(page, debouncedSearch);
     }, 0);
 
-    return () => window.clearTimeout(timeout);
-  }, [page, debouncedSearch, loadEventGallery]);
+    return () => {
+      window.clearTimeout(timeout);
+      requestIdRef.current += 1;
+    };
+  }, [eventId, page, debouncedSearch, loadEventGallery]);
 
   useEffect(() => {
     const target = loadMoreRef.current;
@@ -204,6 +234,8 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not delete gallery files");
 
+      clearGalleryCache();
+      loadedSessionsRef.current.sessions = loadedSessionsRef.current.sessions.filter((item) => item.ticketId !== session.ticketId);
       setSessions((current) => current.filter((item) => item.ticketId !== session.ticketId));
       setPagination((current) => current ? {
         ...current,

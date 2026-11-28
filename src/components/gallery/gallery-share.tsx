@@ -1,3 +1,5 @@
+import { readGalleryCache, writeGalleryCache } from "@/components/gallery/gallery-cache";
+
 export type GalleryAsset = {
   id: string;
   kind: string;
@@ -23,6 +25,9 @@ export function shareFileUrl(galleryToken: string, assetId: string) {
 }
 
 export async function loadShareFile(galleryToken: string, asset: GalleryAsset): Promise<File | null> {
+  const cacheKey = `share-file:${galleryToken}:${asset.id}`;
+  const cached = readGalleryCache<File>(cacheKey);
+  if (cached) return cached;
   try {
     const response = await fetch(shareFileUrl(galleryToken, asset.id));
     if (!response.ok) {
@@ -30,9 +35,11 @@ export async function loadShareFile(galleryToken: string, asset: GalleryAsset): 
     }
 
     const blob = await response.blob();
-    return new File([blob], assetFilename(asset), {
+    const file = new File([blob], assetFilename(asset), {
       type: asset.contentType || blob.type || "application/octet-stream",
     });
+    writeGalleryCache(cacheKey, file);
+    return file;
   } catch {
     return null;
   }
