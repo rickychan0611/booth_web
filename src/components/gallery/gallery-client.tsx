@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { GalleryFooter, GalleryHeader } from "@/components/gallery/gallery-chrome";
 import { loadShareFile, tryNativeShareAsset, type GalleryAsset } from "@/components/gallery/gallery-share";
 import { clearGalleryCache, fetchGalleryData } from "@/components/gallery/gallery-cache";
+import { GalleryVideo } from "@/components/gallery/gallery-video";
 
 type GalleryData = {
   event: { id: string; name: string; bannerUrl?: string | null; bannerLinkUrl?: string | null };
@@ -157,7 +158,7 @@ export function GalleryClient({
     <div className="flex min-h-screen flex-col bg-neutral-100 text-neutral-950">
       <GalleryHeader />
 
-      {eventId || firstVideoAsset ? (
+      {eventId ? (
         <div className="px-4 pt-4">
           <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-3">
             {eventId ? (
@@ -168,15 +169,6 @@ export function GalleryClient({
                 <ArrowLeft size={16} />
                 Back to Event gallery
               </Link>
-            ) : null}
-            {firstVideoAsset ? (
-              <a
-                href="#gallery-video"
-                className="inline-flex h-10 items-center gap-2 rounded-md bg-neutral-950 px-3 text-sm font-semibold text-white shadow-sm hover:bg-neutral-800"
-              >
-                <Play size={16} />
-                See video
-              </a>
             ) : null}
           </div>
         </div>
@@ -231,6 +223,18 @@ export function GalleryClient({
             </section>
           ) : null}
 
+          {firstVideoAsset ? (
+            <div className="mb-3 w-full max-w-3xl">
+              <a
+                href="#gallery-video"
+                className="inline-flex h-10 items-center gap-2 rounded-md bg-neutral-950 px-3 text-sm font-semibold text-white shadow-sm hover:bg-neutral-800"
+              >
+                <Play size={16} />
+                See video
+              </a>
+            </div>
+          ) : null}
+
           <section className="grid w-full max-w-3xl gap-8">
             {shareError ? (
               <p className="rounded-md bg-rose-50 p-3 text-sm text-rose-800">{shareError}</p>
@@ -279,18 +283,7 @@ export function GalleryClient({
                   </a>
                 </div>
                 {isVideoAsset(asset) ? (
-                  <div className="relative aspect-[9/16] w-full overflow-hidden bg-black">
-                    <video
-                      className="gallery-portrait-video absolute inset-0 h-full w-full object-cover"
-                      controls
-                      playsInline
-                      loop
-                      preload="metadata"
-                      src={asset.viewUrl}
-                    >
-                      <track kind="captions" />
-                    </video>
-                  </div>
+                  <GalleryVideo src={asset.viewUrl} />
                 ) : asset.contentType.startsWith("image/") ? (
                   <button
                     type="button"
