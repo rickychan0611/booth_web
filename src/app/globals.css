@@ -54,6 +54,12 @@ body {
   }
 }
 
+@media (any-pointer: coarse) {
+  .gallery-video-tap-target {
+    display: flex;
+  }
+}
+
 .gallery-portrait-video:fullscreen {
   position: fixed;
   inset: 0;

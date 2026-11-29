@@ -173,7 +173,6 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
     return () => observer.disconnect();
   }, [isLoading, page, pagination]);
 
-  const totalAssets = pagination?.totalAssets ?? 0;
   const totalSessions = pagination?.totalSessions ?? 0;
   const isSearching = debouncedSearch.length > 0;
   const photos = sessions.filter(
@@ -258,8 +257,7 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
             <h1 className="mt-1 text-3xl font-bold">{eventName}</h1>
             {!isLoading && !error ? (
               <p className="mt-2 text-neutral-600">
-                {totalSessions} session{totalSessions === 1 ? "" : "s"} · {totalAssets} file
-                {totalAssets === 1 ? "" : "s"}
+                {totalSessions} session{totalSessions === 1 ? "" : "s"}
               </p>
             ) : null}
           </div>
