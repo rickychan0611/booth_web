@@ -4,6 +4,7 @@ import { Download, ImageIcon, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { GalleryMasonry } from "@/components/gallery/gallery-masonry";
 import { clearGalleryCache, fetchGalleryData, readGalleryCache, writeGalleryCache } from "@/components/gallery/gallery-cache";
 
 const PAGE_SIZE = 20;
@@ -304,11 +305,11 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
           </section>
         ) : null}
 
-        <section aria-label="Event photos" className="columns-1 gap-5 sm:columns-2 lg:columns-3 lg:gap-6">
+        <GalleryMasonry>
           {photos.map((session, index) => (
             <article
               key={session.ticketId}
-              className="event-gallery-tile relative mb-5 break-inside-avoid overflow-hidden rounded-lg bg-white shadow-sm lg:mb-6"
+              className="event-gallery-tile relative min-w-0 overflow-hidden rounded-lg bg-white shadow-sm"
               style={{ animationDelay: `${Math.min(index, 18) * 45}ms` }}
             >
               <Link
@@ -349,7 +350,7 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
               </div>
             </article>
           ))}
-        </section>
+        </GalleryMasonry>
 
         <div ref={loadMoreRef} className="grid h-24 place-items-center" aria-live="polite">
           {isLoading && sessions.length > 0 ? (
