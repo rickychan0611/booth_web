@@ -22,10 +22,12 @@ import {
   PenLine,
   Printer,
   Smartphone,
+  Smile,
   Sparkles,
   User,
   Users,
   Video,
+  Volume2,
   Wand2,
 } from "lucide-react";
 import { useState, type FormEvent, type MouseEvent } from "react";
@@ -88,6 +90,30 @@ const celebrations = [
   { title: "Corporate events", text: "A polished branded experience for company parties and launches.", image: images.corporate },
   { title: "Birthdays", text: "Fun, colorful, and still clean enough for beautiful keepsakes.", image: images.birthday },
   { title: "Private parties", text: "Props, poses, prints, and an easy way to keep guests laughing.", image: images.propsGuests },
+];
+
+const funPoseMoments = [
+  {
+    title: "See the pose.",
+    text: "A picture on the booth screen gives guests a fun idea to copy. No posing experience needed.",
+    image: "/images/fun-pose/pose-guide-see-v2.webp",
+    alt: "Two guests smiling with anticipation as they get ready to try a guided pose",
+    icon: Monitor,
+  },
+  {
+    title: "Follow the cue.",
+    text: "Friendly voice guidance helps everyone get into character and strike the pose together.",
+    image: "/images/fun-pose/pose-guide-pose-v2.webp",
+    alt: "Two guests following the pose guide with playful surprised expressions and hands on their cheeks",
+    icon: Volume2,
+  },
+  {
+    title: "Let the laughter happen.",
+    text: "The best part? The reactions, the little surprises, and the photos that feel completely like you.",
+    image: "/images/fun-pose/pose-guide-laugh-v2.webp",
+    alt: "Three friends laughing together and making playful poses in front of a gold event backdrop",
+    icon: Smile,
+  },
 ];
 
 const galleryFilenames = [
@@ -420,6 +446,58 @@ export function ViboLandingPage() {
               </article>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section id="fun-pose-guide" aria-labelledby="fun-pose-heading" className="scroll-mt-20 border-b border-amber-300/10 bg-[#14120e] px-4 py-16 sm:px-6 sm:py-24">
+        <div className="mx-auto max-w-7xl">
+          <div className="grid items-end gap-8 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-amber-300">Fun Pose Guide</p>
+              <h2 id="fun-pose-heading" className="mt-3 text-4xl font-black leading-tight sm:text-5xl">
+                Less overthinking.<br />
+                <span className="text-amber-300">More laughing.</span>
+              </h2>
+              <p className="mt-5 max-w-xl text-lg leading-8 text-white/70">
+                Not sure what to do in front of the camera? Our Fun Pose Guide shows you a picture to copy,
+                then guides you with a friendly voice cue. Just follow along and make it your own.
+              </p>
+            </div>
+            <div className="rounded-xl border border-amber-300/20 bg-amber-300/[0.04] p-6 sm:p-7">
+              <div className="flex items-center gap-3 text-amber-300">
+                <Volume2 size={22} aria-hidden="true" />
+                <p className="text-sm font-semibold">A little inspiration, out loud</p>
+              </div>
+              <p className="mt-4 text-xl font-semibold leading-relaxed text-white sm:text-2xl">
+                &ldquo;Hands on your cheeks. Give us your biggest surprised face!&rdquo;
+              </p>
+              <p className="mt-3 text-sm text-white/50">An example of a playful voice cue</p>
+            </div>
+          </div>
+
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {funPoseMoments.map((moment) => (
+              <article key={moment.title} className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]">
+                <div className="relative aspect-[4/3] overflow-hidden bg-neutral-900">
+                  <Image
+                    src={moment.image}
+                    alt={moment.alt}
+                    fill
+                    sizes="(max-width: 767px) 100vw, 33vw"
+                    className="object-cover"
+                  />
+                </div>
+                <div className="p-6">
+                  <div className="flex items-center gap-3">
+                    <moment.icon size={21} className="shrink-0 text-amber-300" aria-hidden="true" />
+                    <h3 className="text-xl font-bold">{moment.title}</h3>
+                  </div>
+                  <p className="mt-3 text-base leading-7 text-white/65">{moment.text}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+          <p className="mt-6 text-center text-sm text-white/45">Illustrative scenes showing the Fun Pose Guide experience.</p>
         </div>
       </section>
 
