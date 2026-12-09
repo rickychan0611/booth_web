@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ImageUp, Link2, LogOut, Trash2, X } from "lucide-react";
+import { ImageUp, Link2, LogOut, Mail, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import type { EventRow } from "@/types/database";
 export function AdminEventsClient() {
   const router = useRouter();
   const [events, setEvents] = useState<EventRow[]>([]);
+  const [emailCounts, setEmailCounts] = useState<Record<string, number>>({});
   const [name, setName] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [error, setError] = useState("");
@@ -40,6 +41,13 @@ export function AdminEventsClient() {
       setEvents(data.events);
     } else {
       setError(data.error ?? "Unable to load events");
+    }
+
+    // Gallery email counts are optional: before the leads migration runs, just show none.
+    const countsResponse = await fetch("/api/admin/gallery-leads");
+    if (countsResponse.ok) {
+      const countsData = await countsResponse.json();
+      setEmailCounts(countsData.counts ?? {});
     }
   }, []);
 
@@ -443,6 +451,13 @@ export function AdminEventsClient() {
                       href={`/gallery/event/${event.id}`}
                     >
                       Gallery
+                    </Link>
+                    <Link
+                      className="inline-flex items-center gap-2 rounded-md border border-neutral-300 px-3 py-2 text-sm font-semibold"
+                      href={`/admin/events/${event.id}/emails`}
+                    >
+                      <Mail size={16} />
+                      Emails ({emailCounts[event.id] ?? 0})
                     </Link>
                     <Link className="rounded-md border border-neutral-300 px-3 py-2 text-sm font-semibold" href={`/staff/events/${event.id}`}>
                       Staff

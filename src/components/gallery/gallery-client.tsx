@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, ImageIcon, Play, Share2, Trash2, X } from "lucide-react";
+import { Download, ImageIcon, Images, Play, Share2, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GalleryFooter, GalleryHeader } from "@/components/gallery/gallery-chrome";
@@ -190,18 +190,26 @@ export function GalleryClient({
 
       <main className="flex-1 px-4 py-8">
         <div className="mx-auto flex w-full max-w-4xl flex-col items-center">
-          <header className="mb-6 text-center">
-            <h1 className="text-3xl font-bold">{eventName}</h1>
-            {eventId ? (
+          {eventId ? (
+            <header className="mb-6 w-full max-w-3xl">
               <Link
-                href={`/gallery/event/${eventId}`}
-                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-amber-300 px-5 text-sm font-bold text-neutral-950 shadow-sm transition-colors hover:bg-amber-200"
+                href={`/gallery/event/${eventId}?from=photo${queueNumber !== null ? `&photo=${queueNumber}` : ""}`}
+                className="group block rounded-2xl bg-white p-5 text-center shadow-sm ring-1 ring-black/5 transition hover:shadow-md active:scale-[0.99] sm:p-6"
               >
-                <span aria-hidden="true">📸</span>
-                Explore More Event Photos
+                <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">{eventName}</h1>
+                <span className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-amber-300 px-3 text-[15px] font-bold text-neutral-950 shadow-sm transition-colors group-hover:bg-amber-200 sm:w-auto sm:px-5 sm:text-base">
+                  <Images size={18} aria-hidden="true" className="shrink-0" />
+                  Click to see full event gallery
+                  <Images size={18} aria-hidden="true" className="shrink-0" />
+                </span>
+                <p className="mt-3 text-lg font-semibold text-neutral-700">See Your Friends in Action!</p>
               </Link>
-            ) : null}
-          </header>
+            </header>
+          ) : (
+            <header className="mb-6 text-center">
+              <h1 className="text-3xl font-bold">{eventName}</h1>
+            </header>
+          )}
 
           {isLoading ? <p className="mt-8 text-neutral-600">Loading your gallery...</p> : null}
           {error ? <p className="mt-8 rounded-md bg-rose-50 p-4 text-rose-800">{error}</p> : null}

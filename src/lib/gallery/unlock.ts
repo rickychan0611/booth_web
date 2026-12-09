@@ -4,8 +4,11 @@ import { uuidSchema } from "@/lib/validation";
 /** httpOnly cookie that remembers a device which already unlocked event galleries. */
 export const GALLERY_UNLOCK_COOKIE = "vibo_gallery_unlock";
 
-/** Sessions shown to visitors who have not entered an email yet. */
-export const FREE_PREVIEW_SESSIONS = 2;
+/**
+ * Tiles sent to visitors who have not entered an email, so the page looks like the real
+ * gallery behind the email card. They are pictures only: no gallery link, name or download.
+ */
+export const LOCKED_BACKDROP_SESSIONS = 12;
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
@@ -47,13 +50,25 @@ export async function readUnlockedEmail(supabase: SupabaseClient, cookieValue: s
 /** Records (or refreshes) a lead for an event. Opt-in only ever turns on, never off. */
 export async function recordGalleryLead(
   supabase: SupabaseClient,
-  lead: { eventId: string; email: string; marketingOptIn?: boolean },
+  lead: { eventId: string; email: string; marketingOptIn?: boolean; sourcePhotoNumber?: number },
 ) {
-  const row = { event_id: lead.eventId, email: lead.email, marketing_opt_in: true };
-  const { error } = lead.marketingOptIn
-    ? await supabase.from("gallery_leads").upsert(row, { onConflict: "event_id,email" })
-    : await supabase
-        .from("gallery_leads")
-        .upsert({ ...row, marketing_opt_in: false }, { onConflict: "event_id,email", ignoreDuplicates: true });
+  const save = (row: Record<string, unknown>) =>
+    lead.marketingOptIn
+      ? supabase.from("gallery_leads").upsert(row, { onConflict: "event_id,email" })
+      : supabase.from("gallery_leads").upsert(row, { onConflict: "event_id,email", ignoreDuplicates: true });
+
+  const row: Record<string, unknown> = {
+    event_id: lead.eventId,
+    email: lead.email,
+    marketing_opt_in: Boolean(lead.marketingOptIn),
+  };
+  if (lead.sourcePhotoNumber) row.source_photo_number = lead.sourcePhotoNumber;
+
+  let { error } = await save(row);
+  // Before migration 0007 the source_photo_number column doesn't exist: save the lead without it.
+  if (error && "source_photo_number" in row && /source_photo_number/.test(error.message)) {
+    delete row.source_photo_number;
+    ({ error } = await save(row));
+  }
   if (error) throw new Error(error.message);
 }

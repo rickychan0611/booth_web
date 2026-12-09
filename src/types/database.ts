@@ -70,6 +70,7 @@ export type GalleryLeadRow = {
   event_id: string;
   email: string;
   marketing_opt_in: boolean;
+  source_photo_number: number | null;
   created_at: string;
 };
 
@@ -129,7 +130,7 @@ export type Database = {
       };
       gallery_leads: {
         Row: GalleryLeadRow;
-        Insert: Pick<GalleryLeadRow, "event_id" | "email"> & Partial<Pick<GalleryLeadRow, "marketing_opt_in">>;
+        Insert: Pick<GalleryLeadRow, "event_id" | "email"> & Partial<Pick<GalleryLeadRow, "marketing_opt_in" | "source_photo_number">>;
         Update: Partial<GalleryLeadRow>;
       };
       gallery_unlock_devices: {

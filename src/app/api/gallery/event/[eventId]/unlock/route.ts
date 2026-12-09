@@ -36,6 +36,7 @@ export async function POST(
       eventId,
       email: body.email,
       marketingOptIn: body.marketingOptIn,
+      sourcePhotoNumber: body.sourcePhotoNumber,
     });
 
     // Reuse this device's token if it already has a valid one; otherwise issue a new one.

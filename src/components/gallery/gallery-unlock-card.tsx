@@ -1,30 +1,27 @@
 "use client";
 
-import { LockOpen } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-
-type GtagWindow = Window & { gtag?: (...args: unknown[]) => void };
-
-function trackEvent(name: string, params: Record<string, unknown>) {
-  (window as GtagWindow).gtag?.("event", name, params);
-}
+import { trackGaEvent, trackMetaEvent } from "@/lib/tracking";
 
 export function GalleryUnlockCard({
   eventId,
-  hiddenSessionCount,
+  sourcePhotoNumber,
   onUnlocked,
 }: {
   eventId: string;
-  hiddenSessionCount: number;
+  /** The guest photo page they came from, if known. */
+  sourcePhotoNumber?: number;
   onUnlocked: () => void;
 }) {
+  const router = useRouter();
   const [email, setEmail] = useState("");
-  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    trackEvent("gallery_unlock_view", { event_id: eventId });
+    trackGaEvent("gallery_unlock_view", { event_id: eventId });
   }, [eventId]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -36,41 +33,52 @@ export function GalleryUnlockCard({
       const response = await fetch(`/api/gallery/event/${eventId}/unlock`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, marketingOptIn }),
+        body: JSON.stringify({ email, sourcePhotoNumber }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(response.status === 400 ? "Please enter a valid email address." : data.error ?? "Could not unlock the gallery");
+        throw new Error(
+          response.status === 400 ? "Please enter a valid email address." : data.error ?? "Something went wrong. Please try again.",
+        );
       }
 
-      trackEvent("gallery_unlock_submit", { event_id: eventId, marketing_opt_in: marketingOptIn });
+      trackGaEvent("gallery_unlock_submit", { event_id: eventId });
+      trackMetaEvent("CompleteRegistration", { content_name: "Event gallery unlock" });
       onUnlocked();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Could not unlock the gallery");
+      setError(submitError instanceof Error ? submitError.message : "Something went wrong. Please try again.");
       setIsSubmitting(false);
     }
+  }
+
+  // Back to where they came from (usually their own photo page); home if opened directly.
+  function close() {
+    if (window.history.length > 1) router.back();
+    else router.push("/");
   }
 
   return (
     <form
       onSubmit={(event) => void submit(event)}
-      className="w-full max-w-sm rounded-2xl bg-white p-5 text-center shadow-2xl ring-1 ring-black/5 sm:p-6"
+      className="relative w-full max-w-sm rounded-2xl bg-white p-5 text-center shadow-2xl ring-1 ring-black/5 sm:p-6"
     >
-      <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-amber-100 text-amber-600">
-        <LockOpen size={22} />
+      <div className="-ml-2 -mt-2 flex justify-start sm:-ml-3 sm:-mt-3">
+        <button
+          type="button"
+          onClick={close}
+          aria-label="Go back"
+          className="inline-flex h-10 items-center gap-0.5 rounded-full pl-1 pr-3 text-sm font-semibold text-neutral-950 transition-colors hover:bg-neutral-100"
+        >
+          <ChevronLeft size={20} />
+          Back
+        </button>
       </div>
-      <h2 className="mt-3 text-xl font-extrabold leading-tight text-neutral-950 sm:text-2xl">
+      <h2 className="text-xl font-extrabold leading-tight text-neutral-950 sm:text-2xl">
         The Fun Doesn&apos;t Stop Here!
       </h2>
       <p className="mt-2 text-sm leading-6 text-neutral-600">
-        Find your friends, discover more fun moments, and relive the event. Enter your email to unlock the
-        full photo gallery for free!
+        Find your friends and relive the event! Please enter your email address to continue.
       </p>
-      {hiddenSessionCount > 0 ? (
-        <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-amber-700">
-          {hiddenSessionCount} more photo session{hiddenSessionCount === 1 ? "" : "s"} waiting
-        </p>
-      ) : null}
 
       <label className="mt-4 block text-left">
         <span className="sr-only">Email address</span>
@@ -87,30 +95,21 @@ export function GalleryUnlockCard({
         />
       </label>
 
-      <label className="mt-3 flex items-start gap-2 text-left text-xs leading-5 text-neutral-600">
-        <input
-          type="checkbox"
-          checked={marketingOptIn}
-          onChange={(event) => setMarketingOptIn(event.target.checked)}
-          disabled={isSubmitting}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-neutral-950"
-        />
-        <span>Send me Vibo photo booth offers and event ideas (optional, unsubscribe anytime).</span>
-      </label>
-
       {error ? <p className="mt-3 rounded-lg bg-rose-50 p-2 text-sm text-rose-800">{error}</p> : null}
 
       <button
         type="submit"
         disabled={isSubmitting}
-        className="mt-4 h-12 w-full rounded-xl bg-neutral-950 text-base font-bold text-white transition-colors hover:bg-neutral-800 disabled:opacity-60"
+        className="mt-3 h-12 w-full rounded-xl bg-neutral-950 text-base font-bold text-white transition-colors hover:bg-neutral-800 disabled:opacity-60"
       >
-        {isSubmitting ? "Unlocking..." : "Unlock Full Gallery"}
+        {isSubmitting ? "One moment..." : "Continue to Gallery"}
       </button>
 
-      <p className="mt-3 text-xs text-neutral-500">
-        <span aria-hidden="true">🎁</span> Get <strong className="font-bold text-neutral-900">20% OFF</strong> your
-        next booking with this email!
+      <hr className="mt-5 border-neutral-200" />
+
+      <p className="mt-4 text-xs leading-5 text-neutral-500">
+        <span aria-hidden="true">🎁</span> You&apos;ll automatically receive{" "}
+        <strong className="font-bold text-neutral-900">20% OFF</strong> your next booking when you use this email.
       </p>
     </form>
   );

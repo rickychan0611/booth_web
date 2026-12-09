@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 import { handleRouteError, jsonError } from "@/lib/api";
 import { getAdminUser } from "@/lib/auth/admin";
 import {
-  FREE_PREVIEW_SESSIONS,
   GALLERY_UNLOCK_COOKIE,
+  LOCKED_BACKDROP_SESSIONS,
   readUnlockedEmail,
   recordGalleryLead,
 } from "@/lib/gallery/unlock";
@@ -112,7 +112,7 @@ export async function GET(
 
     // Locked visitors only ever receive the free preview sessions.
     const { page, limit, metadataOnly, search } = locked
-      ? { page: 1, limit: FREE_PREVIEW_SESSIONS, metadataOnly: false, search: "" }
+      ? { page: 1, limit: LOCKED_BACKDROP_SESSIONS, metadataOnly: false, search: "" }
       : query;
 
     const [eventResult, ticketResult, assetResult] = await Promise.all([
@@ -160,6 +160,8 @@ export async function GET(
       : sortedTickets;
 
     const totalSessions = filteredTickets.length;
+    // Highest photo number with uploaded files (shown as the session count).
+    const latestQueueNumber = sortedTickets.reduce((max, ticket) => Math.max(max, ticket.queue_number), 0);
     const totalPages = locked ? 1 : Math.max(1, Math.ceil(totalSessions / limit));
     const currentPage = Math.min(page, totalPages);
     const offset = (currentPage - 1) * limit;
@@ -168,15 +170,17 @@ export async function GET(
     const sessions = await Promise.all(
       pageTickets.map(async (ticket) => {
         const ticketAssets = assetsByTicket.get(ticket.id) ?? [];
+        // Locked: tiles are a picture-only backdrop with no way into any session.
+        const backdropOnly = locked;
         const previewAsset = metadataOnly ? null : pickListPreviewAsset(ticketAssets);
-        const downloadAsset = metadataOnly ? null : pickDownloadAsset(ticketAssets);
+        const downloadAsset = metadataOnly || backdropOnly ? null : pickDownloadAsset(ticketAssets);
 
         return {
           ticketId: ticket.id,
           queueNumber: ticket.queue_number,
-          name: ticket.name,
+          name: backdropOnly ? null : ticket.name,
           phoneNumber: isAdmin ? ticket.phone_number : null,
-          galleryUrl: `/gallery/${ticket.gallery_token_lookup}`,
+          galleryUrl: backdropOnly ? null : `/gallery/${ticket.gallery_token_lookup}`,
           usedAt: ticket.used_at,
           createdAt: ticket.created_at,
           assetCount: ticketAssets.length,
@@ -196,6 +200,7 @@ export async function GET(
         page: currentPage,
         pageSize: limit,
         totalSessions,
+        latestQueueNumber,
         totalPages,
         totalAssets,
         search,
