@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { clearGalleryCache, fetchGalleryData, readGalleryCache, writeGalleryCache } from "@/components/gallery/gallery-cache";
+import { GalleryUnlockCard } from "@/components/gallery/gallery-unlock-card";
 
 const PAGE_SIZE = 20;
 
@@ -37,6 +38,7 @@ type Pagination = {
 
 type EventGalleryData = {
   event: { name: string };
+  locked?: boolean;
   sessions: GallerySession[];
   pagination: Pagination;
 };
@@ -63,6 +65,7 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isLocked, setIsLocked] = useState(false);
   const [deletingTicketId, setDeletingTicketId] = useState<string | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
@@ -91,7 +94,11 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
         : [...previous.sessions, ...data.sessions];
       const nextSessions = Array.from(new Map(merged.map((session) => [session.ticketId, session])).values());
       loadedSessionsRef.current = { search: searchQuery, sessions: nextSessions };
-      writeGalleryCache(`event-view:${eventId}`, { ...data, sessions: nextSessions, search: searchQuery });
+      // Only remember unlocked views, so the gate is re-checked with the server each visit.
+      if (!data.locked) {
+        writeGalleryCache(`event-view:${eventId}`, { ...data, sessions: nextSessions, search: searchQuery });
+      }
+      setIsLocked(Boolean(data.locked));
       loadedRequestRef.current = `${eventId}:${requestedPage}:${searchQuery}`;
       setEventName(data.event.name);
       setSessions(nextSessions);
@@ -181,6 +188,18 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
       Boolean(session.preview.viewUrl),
   );
 
+  const hiddenSessionCount = Math.max(0, totalSessions - sessions.length);
+  const showGate = isLocked && !isAdmin && hiddenSessionCount > 0;
+
+  function handleUnlocked() {
+    clearGalleryCache();
+    loadedRequestRef.current = "";
+    loadedSessionsRef.current = { search: "", sessions: [] };
+    setIsLocked(false);
+    setPage(1);
+    void loadEventGallery(1, "");
+  }
+
   async function exportCsv() {
     setIsExporting(true);
 
@@ -261,20 +280,22 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
               </p>
             ) : null}
           </div>
-          <div className="flex flex-wrap justify-center gap-2 sm:justify-end">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => void exportCsv()}
-              disabled={isLoading || isExporting || totalSessions === 0}
-            >
-              <Download size={16} />
-              {isExporting ? "Exporting..." : "Export CSV"}
-            </Button>
-          </div>
+          {isAdmin ? (
+            <div className="flex flex-wrap justify-center gap-2 sm:justify-end">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void exportCsv()}
+                disabled={isLoading || isExporting || totalSessions === 0}
+              >
+                <Download size={16} />
+                {isExporting ? "Exporting..." : "Export CSV"}
+              </Button>
+            </div>
+          ) : null}
         </header>
 
-        <label className="mb-10 block">
+        <label className={isLocked ? "hidden" : "mb-10 block"}>
           <span className="sr-only">Search by photo number or phone number</span>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" size={18} />
@@ -350,6 +371,36 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
             </article>
           ))}
         </section>
+
+        {showGate ? (
+          <section aria-label="Locked photos" className="relative mt-5 overflow-hidden rounded-2xl lg:mt-6">
+            <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-6">
+              {Array.from({ length: 6 }, (_, index) => {
+                const source = photos.length ? photos[index % photos.length].preview.viewUrl : null;
+                return (
+                  <div key={index} className="aspect-[3/4] overflow-hidden rounded-lg bg-neutral-300">
+                    {source ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={source}
+                        alt=""
+                        className="h-full w-full object-cover blur-2xl"
+                        style={{ transform: `scale(1.25) rotate(${index % 2 ? 6 : -6}deg)` }}
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="absolute inset-0 grid place-items-center bg-gradient-to-b from-[#f4f2ef]/30 via-neutral-950/45 to-neutral-950/70 p-4">
+              <GalleryUnlockCard
+                eventId={eventId}
+                hiddenSessionCount={hiddenSessionCount}
+                onUnlocked={handleUnlocked}
+              />
+            </div>
+          </section>
+        ) : null}
 
         <div ref={loadMoreRef} className="grid h-24 place-items-center" aria-live="polite">
           {isLoading && sessions.length > 0 ? (

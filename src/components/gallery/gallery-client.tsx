@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Download, ImageIcon, Play, Share2, Trash2, X } from "lucide-react";
+import { Download, ImageIcon, Play, Share2, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GalleryFooter, GalleryHeader } from "@/components/gallery/gallery-chrome";
@@ -158,22 +158,6 @@ export function GalleryClient({
     <div className="flex min-h-screen flex-col bg-neutral-100 text-neutral-950">
       <GalleryHeader />
 
-      {eventId ? (
-        <div className="px-4 pt-4">
-          <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-3">
-            {eventId ? (
-              <Link
-                href={`/gallery/event/${eventId}`}
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-neutral-300 bg-white px-3 text-sm font-semibold text-neutral-950 shadow-sm hover:bg-neutral-50"
-              >
-                <ArrowLeft size={16} />
-                Back to Event gallery
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
       {bannerUrl ? (
         <div className="bg-neutral-100 sm:px-4 sm:pt-4">
           <div className="w-full sm:mx-auto sm:max-w-[600px] sm:overflow-hidden sm:rounded-md sm:bg-white sm:shadow-sm">
@@ -208,6 +192,15 @@ export function GalleryClient({
         <div className="mx-auto flex w-full max-w-4xl flex-col items-center">
           <header className="mb-6 text-center">
             <h1 className="text-3xl font-bold">{eventName}</h1>
+            {eventId ? (
+              <Link
+                href={`/gallery/event/${eventId}`}
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-amber-300 px-5 text-sm font-bold text-neutral-950 shadow-sm transition-colors hover:bg-amber-200"
+              >
+                <span aria-hidden="true">📸</span>
+                Explore More Event Photos
+              </Link>
+            ) : null}
           </header>
 
           {isLoading ? <p className="mt-8 text-neutral-600">Loading your gallery...</p> : null}

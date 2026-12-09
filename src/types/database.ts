@@ -65,6 +65,20 @@ export type BookingInquiryRow = {
   created_at: string;
 };
 
+export type GalleryLeadRow = {
+  id: string;
+  event_id: string;
+  email: string;
+  marketing_opt_in: boolean;
+  created_at: string;
+};
+
+export type GalleryUnlockDeviceRow = {
+  token: string;
+  email: string;
+  created_at: string;
+};
+
 export type LandingContent = {
   businessName: string;
   headline: string;
@@ -112,6 +126,16 @@ export type Database = {
         Row: PhotoAssetRow;
         Insert: Omit<PhotoAssetRow, "id" | "created_at"> & { id?: string; created_at?: string };
         Update: Partial<PhotoAssetRow>;
+      };
+      gallery_leads: {
+        Row: GalleryLeadRow;
+        Insert: Pick<GalleryLeadRow, "event_id" | "email"> & Partial<Pick<GalleryLeadRow, "marketing_opt_in">>;
+        Update: Partial<GalleryLeadRow>;
+      };
+      gallery_unlock_devices: {
+        Row: GalleryUnlockDeviceRow;
+        Insert: Pick<GalleryUnlockDeviceRow, "email"> & Partial<Pick<GalleryUnlockDeviceRow, "token">>;
+        Update: Partial<GalleryUnlockDeviceRow>;
       };
       booking_inquiries: {
         Row: BookingInquiryRow;

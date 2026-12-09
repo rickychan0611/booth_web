@@ -163,3 +163,8 @@ export const landingContentSchema = z.object({
     faq: z.array(z.object({ question: z.string(), answer: z.string() })).optional(),
   }),
 });
+
+export const galleryUnlockSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+  marketingOptIn: z.boolean().optional().default(false),
+});
