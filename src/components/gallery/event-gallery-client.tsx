@@ -1,11 +1,11 @@
 "use client";
 
-import { Download, ImageIcon, Search, Trash2 } from "lucide-react";
+import { ImageIcon, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { GalleryMasonry } from "@/components/gallery/gallery-masonry";
 import { clearGalleryCache, fetchGalleryData, readGalleryCache, writeGalleryCache } from "@/components/gallery/gallery-cache";
+import { GalleryUnlockCard } from "@/components/gallery/gallery-unlock-card";
+import { trackGaEvent, trackMetaCustomEvent } from "@/lib/tracking";
 
 const PAGE_SIZE = 20;
 
@@ -21,7 +21,8 @@ type GallerySession = {
   queueNumber: number;
   name: string | null;
   phoneNumber: string | null;
-  galleryUrl: string;
+  /** Null on locked backdrop tiles: shown as a picture only. */
+  galleryUrl: string | null;
   usedAt: string | null;
   createdAt: string;
   assetCount: number;
@@ -32,26 +33,19 @@ type Pagination = {
   page: number;
   pageSize: number;
   totalSessions: number;
+  latestQueueNumber?: number;
   totalPages: number;
   totalAssets: number;
 };
 
 type EventGalleryData = {
   event: { name: string };
+  locked?: boolean;
   sessions: GallerySession[];
   pagination: Pagination;
 };
 
 type EventGalleryView = EventGalleryData & { search: string };
-
-function csvCell(value: string | number | null | undefined) {
-  const stringValue = value === null || value === undefined ? "" : String(value);
-  return `"${stringValue.replace(/"/g, '""')}"`;
-}
-
-function eventFileName(eventName: string) {
-  return `${eventName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "event"}-gallery.csv`;
-}
 
 export function EventGalleryClient({ eventId }: { eventId: string }) {
   const [eventName, setEventName] = useState("Event gallery");
@@ -62,8 +56,9 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
-  const [isExporting, setIsExporting] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isLocked, setIsLocked] = useState(false);
+  const [sourcePhotoNumber, setSourcePhotoNumber] = useState<number | undefined>(undefined);
   const [deletingTicketId, setDeletingTicketId] = useState<string | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
@@ -92,7 +87,11 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
         : [...previous.sessions, ...data.sessions];
       const nextSessions = Array.from(new Map(merged.map((session) => [session.ticketId, session])).values());
       loadedSessionsRef.current = { search: searchQuery, sessions: nextSessions };
-      writeGalleryCache(`event-view:${eventId}`, { ...data, sessions: nextSessions, search: searchQuery });
+      // Only remember unlocked views, so the gate is re-checked with the server each visit.
+      if (!data.locked) {
+        writeGalleryCache(`event-view:${eventId}`, { ...data, sessions: nextSessions, search: searchQuery });
+      }
+      setIsLocked(Boolean(data.locked));
       loadedRequestRef.current = `${eventId}:${requestedPage}:${searchQuery}`;
       setEventName(data.event.name);
       setSessions(nextSessions);
@@ -104,6 +103,35 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
     } finally {
       if (requestId === requestIdRef.current) setIsLoading(false);
     }
+  }, [eventId]);
+
+  // Guests arrive from their photo page via "Explore More Event Photos" (?from=photo).
+  // Count the click here, then drop the flag so a refresh doesn't count it again.
+  // ?photo=<number> says which guest photo page they came from; remembered for this tab
+  // (sessionStorage) so it is still known if they reload before entering their email.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const storageKey = `vibo-source-photo:${eventId}`;
+    const photoParam = Number(url.searchParams.get("photo"));
+    if (Number.isInteger(photoParam) && photoParam > 0) {
+      window.sessionStorage.setItem(storageKey, String(photoParam));
+    }
+    const remembered = Number(window.sessionStorage.getItem(storageKey));
+    const timeout = window.setTimeout(() => {
+      if (Number.isInteger(remembered) && remembered > 0) setSourcePhotoNumber(remembered);
+    }, 0);
+
+    if (url.searchParams.get("from") === "photo") {
+      const photo = Number.isInteger(photoParam) && photoParam > 0 ? photoParam : undefined;
+      trackGaEvent("explore_event_photos_click", { event_id: eventId, photo_number: photo });
+      trackMetaCustomEvent("ExploreEventPhotos", { event_id: eventId, photo_number: photo });
+    }
+    if (url.searchParams.has("from") || url.searchParams.has("photo")) {
+      url.searchParams.delete("from");
+      url.searchParams.delete("photo");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
+    return () => window.clearTimeout(timeout);
   }, [eventId]);
 
   useEffect(() => {
@@ -175,6 +203,8 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
   }, [isLoading, page, pagination]);
 
   const totalSessions = pagination?.totalSessions ?? 0;
+  // Show the last photo number as the session count (falls back to the row count).
+  const sessionCount = pagination?.latestQueueNumber || totalSessions;
   const isSearching = debouncedSearch.length > 0;
   const photos = sessions.filter(
     (session): session is GallerySession & { preview: GalleryPreview } =>
@@ -182,42 +212,31 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
       Boolean(session.preview.viewUrl),
   );
 
-  async function exportCsv() {
-    setIsExporting(true);
+  // Locked backdrop tiles have no link, so count only the sessions the visitor can open.
+  const openableSessions = sessions.filter((session) => session.galleryUrl).length;
+  const hiddenSessionCount = isLocked ? totalSessions : Math.max(0, totalSessions - openableSessions);
+  const showGate = isLocked && !isAdmin && hiddenSessionCount > 0;
 
-    try {
-      const response = await fetch(`/api/gallery/event/${eventId}?metadataOnly=1`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Could not export gallery list");
+  // While the gate is up the page can't scroll; the gallery stays visible behind it.
+  useEffect(() => {
+    if (!showGate) return;
+    const { documentElement, body } = document;
+    const previous = [documentElement.style.overflow, body.style.overflow];
+    documentElement.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    return () => {
+      documentElement.style.overflow = previous[0];
+      body.style.overflow = previous[1];
+    };
+  }, [showGate]);
 
-      const rows = [
-        ["Event", "Photo Number", "Name", "Phone Number", "Gallery URL", "File Count", "Used At", "Created At"],
-        ...(data.sessions as GallerySession[]).map((session) => [
-          data.event.name,
-          session.queueNumber,
-          session.name ?? "",
-          session.phoneNumber ?? "",
-          session.galleryUrl,
-          session.assetCount,
-          session.usedAt ?? "",
-          session.createdAt,
-        ]),
-      ];
-      const csvData = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
-      const blob = new Blob([csvData], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = eventFileName(data.event.name);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-    } catch (exportError) {
-      setError(exportError instanceof Error ? exportError.message : "Could not export gallery list");
-    } finally {
-      setIsExporting(false);
-    }
+    function handleUnlocked() {
+    clearGalleryCache();
+    loadedRequestRef.current = "";
+    loadedSessionsRef.current = { search: "", sessions: [] };
+    setIsLocked(false);
+    setPage(1);
+    void loadEventGallery(1, "");
   }
 
   async function deleteSession(session: GallerySession) {
@@ -252,30 +271,19 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
   return (
     <main className="min-h-screen bg-[#f4f2ef] px-4 py-8 text-neutral-950 sm:px-8">
       <div className="mx-auto w-full max-w-[1500px]">
-        <header className="mb-8 grid gap-4 text-center sm:grid-cols-[1fr_auto] sm:items-end sm:text-left">
+        <header className="mb-8 text-center sm:text-left">
           <div>
             <p className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Event gallery</p>
             <h1 className="mt-1 text-3xl font-bold">{eventName}</h1>
             {!isLoading && !error ? (
               <p className="mt-2 text-neutral-600">
-                {totalSessions} session{totalSessions === 1 ? "" : "s"}
+                {sessionCount} session{sessionCount === 1 ? "" : "s"}
               </p>
             ) : null}
           </div>
-          <div className="flex flex-wrap justify-center gap-2 sm:justify-end">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => void exportCsv()}
-              disabled={isLoading || isExporting || totalSessions === 0}
-            >
-              <Download size={16} />
-              {isExporting ? "Exporting..." : "Export CSV"}
-            </Button>
-          </div>
         </header>
 
-        <label className="mb-10 block">
+        <label className={isLocked ? "hidden" : "mb-10 block"}>
           <span className="sr-only">Search by photo number or phone number</span>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" size={18} />
@@ -305,52 +313,86 @@ export function EventGalleryClient({ eventId }: { eventId: string }) {
           </section>
         ) : null}
 
-        <GalleryMasonry>
-          {photos.map((session, index) => (
-            <article
-              key={session.ticketId}
-              className="event-gallery-tile relative min-w-0 overflow-hidden rounded-lg bg-white shadow-sm"
-              style={{ animationDelay: `${Math.min(index, 18) * 45}ms` }}
-            >
-              <Link
-                href={session.galleryUrl}
-                aria-label={`View photo ${session.queueNumber}`}
-                className="flex w-full justify-center bg-neutral-200/60 after:absolute after:inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-neutral-950"
+        <section aria-label="Event photos" className="grid grid-cols-2 items-start gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
+          {photos.map((session, index) => {
+            const image = (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={session.preview.viewUrl}
+                alt={`Photo ${session.queueNumber}`}
+                width={session.preview.width ?? 1200}
+                height={session.preview.height ?? 800}
+                loading={index < 12 ? "eager" : "lazy"}
+                decoding="async"
+                className="block h-auto w-full"
+              />
+            );
+
+            return (
+              <article
+                key={session.ticketId}
+                className="event-gallery-tile relative min-w-0 overflow-hidden rounded-md bg-neutral-200/60"
+                style={{ animationDelay: `${Math.min(index, 18) * 45}ms` }}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={session.preview.viewUrl}
-                  alt=""
-                  width={session.preview.width ?? 1200}
-                  height={session.preview.height ?? 800}
-                  loading={index < 9 ? "eager" : "lazy"}
-                  decoding="async"
-                  className="block h-auto max-h-[65svh] w-auto max-w-full object-contain sm:max-h-[480px]"
-                />
-              </Link>
-              <div className="flex min-h-14 flex-wrap items-center gap-3 px-3 py-2">
-                <span className="mr-auto text-sm font-semibold text-neutral-600">Photo #{session.queueNumber}</span>
-                <Link
-                  href={session.galleryUrl}
-                  className="relative z-10 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
-                >
-                  View gallery
-                </Link>
+                {session.galleryUrl ? (
+                  <Link
+                    href={session.galleryUrl}
+                    aria-label={`View photo ${session.queueNumber}`}
+                    className="block focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-neutral-950"
+                  >
+                    {image}
+                  </Link>
+                ) : (
+                  image
+                )}
+                <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/65 px-3 py-1 text-base font-extrabold leading-tight text-white backdrop-blur-sm sm:text-lg">
+                  #{session.queueNumber}
+                </span>
                 {isAdmin ? (
                   <button
                     type="button"
                     onClick={() => void deleteSession(session)}
                     disabled={deletingTicketId === session.ticketId}
                     aria-label={`Delete all files in photo ${session.queueNumber}`}
-                    className="relative z-10 grid h-11 w-11 place-items-center rounded-md bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-60"
+                    className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-rose-600/90 text-white shadow hover:bg-rose-700 disabled:opacity-60"
                   >
-                    <Trash2 size={18} />
+                    <Trash2 size={16} />
                   </button>
                 ) : null}
-              </div>
-            </article>
-          ))}
-        </GalleryMasonry>
+              </article>
+            );
+          })}
+        </section>
+
+        {showGate ? (
+          <>
+            {/*
+              White fade over the bottom half of the screen; the gallery shows through above it.
+              Its own top-level fixed layer with an explicit z-index and GPU layer, so mobile
+              Safari can't paint the animated tiles over it (it did when nested in the
+              scrolling dialog layer).
+            */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-1/2 transform-gpu bg-gradient-to-t from-white/90 via-white/70 to-transparent"
+            />
+          <div className="fixed inset-0 z-50 overflow-y-auto">
+            {/* Padding leaves room for the card's shadow; only very short screens scroll. */}
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Continue to the event gallery"
+              className="relative grid min-h-full place-items-center px-4 py-12"
+            >
+              <GalleryUnlockCard
+                eventId={eventId}
+                sourcePhotoNumber={sourcePhotoNumber}
+                onUnlocked={handleUnlocked}
+              />
+            </div>
+          </div>
+          </>
+        ) : null}
 
         <div ref={loadMoreRef} className="grid h-24 place-items-center" aria-live="polite">
           {isLoading && sessions.length > 0 ? (

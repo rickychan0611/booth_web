@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Download, ImageIcon, Play, Share2, Trash2, X } from "lucide-react";
+import { Download, ImageIcon, Images, Play, Share2, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GalleryFooter, GalleryHeader } from "@/components/gallery/gallery-chrome";
@@ -158,22 +158,6 @@ export function GalleryClient({
     <div className="flex min-h-screen flex-col bg-neutral-100 text-neutral-950">
       <GalleryHeader />
 
-      {eventId ? (
-        <div className="px-4 pt-4">
-          <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-3">
-            {eventId ? (
-              <Link
-                href={`/gallery/event/${eventId}`}
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-neutral-300 bg-white px-3 text-sm font-semibold text-neutral-950 shadow-sm hover:bg-neutral-50"
-              >
-                <ArrowLeft size={16} />
-                Back to Event gallery
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
       {bannerUrl ? (
         <div className="bg-neutral-100 sm:px-4 sm:pt-4">
           <div className="w-full sm:mx-auto sm:max-w-[600px] sm:overflow-hidden sm:rounded-md sm:bg-white sm:shadow-sm">
@@ -206,9 +190,26 @@ export function GalleryClient({
 
       <main className="flex-1 px-4 py-8">
         <div className="mx-auto flex w-full max-w-4xl flex-col items-center">
-          <header className="mb-6 text-center">
-            <h1 className="text-3xl font-bold">{eventName}</h1>
-          </header>
+          {eventId ? (
+            <header className="mb-6 w-full max-w-3xl">
+              <Link
+                href={`/gallery/event/${eventId}?from=photo${queueNumber !== null ? `&photo=${queueNumber}` : ""}`}
+                className="group block rounded-2xl bg-white p-5 text-center shadow-sm ring-1 ring-black/5 transition hover:shadow-md active:scale-[0.99] sm:p-6"
+              >
+                <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">{eventName}</h1>
+                <span className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-amber-300 px-3 text-[15px] font-bold text-neutral-950 shadow-sm transition-colors group-hover:bg-amber-200 sm:w-auto sm:px-5 sm:text-base">
+                  <Images size={18} aria-hidden="true" className="shrink-0" />
+                  Click to see full event gallery
+                  <Images size={18} aria-hidden="true" className="shrink-0" />
+                </span>
+                <p className="mt-3 text-lg font-semibold text-neutral-700">See Your Friends in Action!</p>
+              </Link>
+            </header>
+          ) : (
+            <header className="mb-6 text-center">
+              <h1 className="text-3xl font-bold">{eventName}</h1>
+            </header>
+          )}
 
           {isLoading ? <p className="mt-8 text-neutral-600">Loading your gallery...</p> : null}
           {error ? <p className="mt-8 rounded-md bg-rose-50 p-4 text-rose-800">{error}</p> : null}

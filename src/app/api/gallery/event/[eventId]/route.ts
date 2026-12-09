@@ -1,5 +1,13 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { handleRouteError, jsonError } from "@/lib/api";
+import { getAdminUser } from "@/lib/auth/admin";
+import {
+  GALLERY_UNLOCK_COOKIE,
+  LOCKED_BACKDROP_SESSIONS,
+  readUnlockedEmail,
+  recordGalleryLead,
+} from "@/lib/gallery/unlock";
 import { pickDownloadAsset, pickListPreviewAsset, serializeGalleryAsset } from "@/lib/gallery/assets";
 import { createServiceClient } from "@/lib/supabase/server";
 
@@ -39,7 +47,7 @@ function parseListQuery(url: URL) {
   return { page, limit, metadataOnly, search };
 }
 
-function matchesSessionSearch(ticket: TicketRow, query: string) {
+function matchesSessionSearch(ticket: TicketRow, query: string, includePhone: boolean) {
   const trimmed = query.trim().replace(/^#/, "");
   if (!trimmed) return true;
 
@@ -55,9 +63,12 @@ function matchesSessionSearch(ticket: TicketRow, query: string) {
       return true;
     }
 
+    if (!includePhone) return false;
     const phoneDigits = ticket.phone_number?.replace(/\D/g, "") ?? "";
     return phoneDigits.includes(trimmed);
   }
+
+  if (!includePhone) return false;
 
   if (digits) {
     const phoneDigits = ticket.phone_number?.replace(/\D/g, "") ?? "";
@@ -83,8 +94,26 @@ export async function GET(
 ) {
   try {
     const { eventId } = await context.params;
-    const { page, limit, metadataOnly, search } = parseListQuery(new URL(request.url));
+    const query = parseListQuery(new URL(request.url));
     const supabase = createServiceClient();
+
+    const unlockCookie = (await cookies()).get(GALLERY_UNLOCK_COOKIE)?.value;
+    const [adminUser, unlockedEmail] = await Promise.all([
+      getAdminUser(),
+      readUnlockedEmail(supabase, unlockCookie),
+    ]);
+    const isAdmin = Boolean(adminUser);
+    const locked = !isAdmin && !unlockedEmail;
+
+    // The CSV export source includes guest phone numbers: admins only.
+    if (query.metadataOnly && !isAdmin) {
+      return jsonError("Administrator sign-in required", 401);
+    }
+
+    // Locked visitors only ever receive the free preview sessions.
+    const { page, limit, metadataOnly, search } = locked
+      ? { page: 1, limit: LOCKED_BACKDROP_SESSIONS, metadataOnly: false, search: "" }
+      : query;
 
     const [eventResult, ticketResult, assetResult] = await Promise.all([
       supabase.from("events").select("id, name").eq("id", eventId).single(),
@@ -101,6 +130,11 @@ export async function GET(
 
     if (eventResult.error || !eventResult.data) {
       return jsonError("Event not found", 404);
+    }
+
+    // A device unlocked at another event counts as a lead for this event too.
+    if (unlockedEmail && !isAdmin && page === 1) {
+      await recordGalleryLead(supabase, { eventId, email: unlockedEmail });
     }
 
     if (ticketResult.error) {
@@ -122,11 +156,13 @@ export async function GET(
       (ticketResult.data ?? []).filter((ticket) => assetsByTicket.has(ticket.id)) as TicketRow[],
     );
     const filteredTickets = search
-      ? sortedTickets.filter((ticket) => matchesSessionSearch(ticket, search))
+      ? sortedTickets.filter((ticket) => matchesSessionSearch(ticket, search, isAdmin))
       : sortedTickets;
 
     const totalSessions = filteredTickets.length;
-    const totalPages = Math.max(1, Math.ceil(totalSessions / limit));
+    // Highest photo number with uploaded files (shown as the session count).
+    const latestQueueNumber = sortedTickets.reduce((max, ticket) => Math.max(max, ticket.queue_number), 0);
+    const totalPages = locked ? 1 : Math.max(1, Math.ceil(totalSessions / limit));
     const currentPage = Math.min(page, totalPages);
     const offset = (currentPage - 1) * limit;
     const pageTickets = metadataOnly ? filteredTickets : filteredTickets.slice(offset, offset + limit);
@@ -134,15 +170,17 @@ export async function GET(
     const sessions = await Promise.all(
       pageTickets.map(async (ticket) => {
         const ticketAssets = assetsByTicket.get(ticket.id) ?? [];
+        // Locked: tiles are a picture-only backdrop with no way into any session.
+        const backdropOnly = locked;
         const previewAsset = metadataOnly ? null : pickListPreviewAsset(ticketAssets);
-        const downloadAsset = metadataOnly ? null : pickDownloadAsset(ticketAssets);
+        const downloadAsset = metadataOnly || backdropOnly ? null : pickDownloadAsset(ticketAssets);
 
         return {
           ticketId: ticket.id,
           queueNumber: ticket.queue_number,
-          name: ticket.name,
-          phoneNumber: ticket.phone_number,
-          galleryUrl: `/gallery/${ticket.gallery_token_lookup}`,
+          name: backdropOnly ? null : ticket.name,
+          phoneNumber: isAdmin ? ticket.phone_number : null,
+          galleryUrl: backdropOnly ? null : `/gallery/${ticket.gallery_token_lookup}`,
           usedAt: ticket.used_at,
           createdAt: ticket.created_at,
           assetCount: ticketAssets.length,
@@ -156,16 +194,18 @@ export async function GET(
 
     return NextResponse.json({
       event: eventResult.data,
+      locked,
       sessions,
       pagination: {
         page: currentPage,
         pageSize: limit,
         totalSessions,
+        latestQueueNumber,
         totalPages,
         totalAssets,
         search,
       },
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return handleRouteError(error);
   }
