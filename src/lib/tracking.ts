@@ -17,12 +17,52 @@ function onPrivatePage() {
   return typeof window === "undefined" || isPrivateTrackingPath(window.location.pathname);
 }
 
-/** Google Analytics event. Queued in dataLayer if gtag.js hasn't loaded yet. */
-export function trackGaEvent(name: string, params: Record<string, unknown> = {}) {
-  if (onPrivatePage()) return;
+/**
+ * The page path reported to Google Analytics. A guest's own photo link is replaced by a
+ * generic "/gallery/photo" so the private link never reaches Google. Query strings are
+ * dropped. Keep in sync with GA_SANITIZE_SNIPPET below.
+ */
+export function gaPagePath(pathname: string) {
+  if (pathname.startsWith("/gallery/event/")) return pathname;
+  if (pathname.startsWith("/gallery/") && pathname.length > "/gallery/".length) return "/gallery/photo";
+  return pathname;
+}
+
+/** Same rule as gaPagePath, as plain JS for the inline GA config script. */
+export const GA_SANITIZE_SNIPPET = `
+  function viboGaPath(p) {
+    if (p.indexOf('/gallery/event/') === 0) return p;
+    if (p.indexOf('/gallery/') === 0 && p.length > '/gallery/'.length) return '/gallery/photo';
+    return p;
+  }
+  function viboGaContext() {
+    var ref = document.referrer || '';
+    if (ref.indexOf(location.origin) === 0) {
+      try { ref = location.origin + viboGaPath(new URL(ref).pathname); } catch (e) { ref = location.origin; }
+    }
+    return { page_location: location.origin + viboGaPath(location.pathname), page_referrer: ref };
+  }
+`;
+
+function gaPageContext() {
+  let referrer = document.referrer || "";
+  if (referrer.startsWith(window.location.origin)) {
+    try {
+      referrer = window.location.origin + gaPagePath(new URL(referrer).pathname);
+    } catch {
+      referrer = window.location.origin;
+    }
+  }
+  return {
+    page_location: window.location.origin + gaPagePath(window.location.pathname),
+    page_referrer: referrer,
+  };
+}
+
+function gtagCall(...args: unknown[]) {
   const w = window as TrackingWindow;
   if (w.gtag) {
-    w.gtag("event", name, params);
+    w.gtag(...args);
     return;
   }
   // gtag.js reads queued commands from dataLayer; entries must be Arguments objects.
@@ -30,8 +70,28 @@ export function trackGaEvent(name: string, params: Record<string, unknown> = {})
   const gtagQueue = function () {
     // eslint-disable-next-line prefer-rest-params
     w.dataLayer!.push(arguments);
-  } as (...args: unknown[]) => void;
-  gtagQueue("event", name, params);
+  } as (...queued: unknown[]) => void;
+  gtagQueue(...args);
+}
+
+/**
+ * Google Analytics event. Works on every page, including a guest's photo page: the page
+ * address sent with it is the sanitized one from gaPagePath. Queued until gtag.js loads.
+ */
+export function trackGaEvent(name: string, params: Record<string, unknown> = {}) {
+  if (typeof window === "undefined") return;
+  gtagCall("event", name, { ...gaPageContext(), ...params });
+}
+
+/**
+ * Updates the page address GA uses for every later hit (including its automatic ones)
+ * and sends a page_view. Called on client-side navigations by <GaPageViews />.
+ */
+export function trackGaPageView() {
+  if (typeof window === "undefined") return;
+  const context = gaPageContext();
+  gtagCall("set", context);
+  gtagCall("event", "page_view", { ...context, page_title: document.title });
 }
 
 const pendingMetaCalls: unknown[][] = [];

@@ -3,8 +3,9 @@
 import { Play } from "lucide-react";
 import { useRef, useState } from "react";
 
-export function GalleryVideo({ src }: { src: string }) {
+export function GalleryVideo({ src, onFirstPlay }: { src: string; onFirstPlay?: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const hasPlayedRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(false);
 
   function togglePlayback() {
@@ -31,7 +32,14 @@ export function GalleryVideo({ src }: { src: string }) {
         loop
         preload="metadata"
         src={src}
-        onPlay={() => setIsPlaying(true)}
+        onPlay={() => {
+          setIsPlaying(true);
+          // Count one play per page visit, not every pause/resume.
+          if (!hasPlayedRef.current) {
+            hasPlayedRef.current = true;
+            onFirstPlay?.();
+          }
+        }}
         onPause={() => setIsPlaying(false)}
         onEnded={() => setIsPlaying(false)}
       >

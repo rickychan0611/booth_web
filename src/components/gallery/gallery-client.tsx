@@ -7,6 +7,7 @@ import { GalleryFooter, GalleryHeader } from "@/components/gallery/gallery-chrom
 import { loadShareFile, tryNativeShareAsset, type GalleryAsset } from "@/components/gallery/gallery-share";
 import { clearGalleryCache, fetchGalleryData } from "@/components/gallery/gallery-cache";
 import { GalleryVideo } from "@/components/gallery/gallery-video";
+import { trackGaEvent } from "@/lib/tracking";
 
 type GalleryData = {
   event: { id: string; name: string; bannerUrl?: string | null; bannerLinkUrl?: string | null };
@@ -67,6 +68,12 @@ export function GalleryClient({
         setBannerLinkUrl(data.event.bannerLinkUrl ?? null);
         setAssets(data.assets);
         setQueueNumber(data.ticket?.queueNumber ?? null);
+        trackGaEvent("photo_page_open", {
+          event_id: data.event.id,
+          photo_number: data.ticket?.queueNumber,
+          file_count: data.assets.length,
+          has_video: data.assets.some(isVideoAsset),
+        });
       } catch (loadError) {
         if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Gallery not found");
       } finally {
@@ -123,6 +130,13 @@ export function GalleryClient({
     });
 
     setSharingAssetId(null);
+    trackGaEvent("photo_share", {
+      event_id: eventId,
+      photo_number: queueNumber,
+      file_type: isVideoAsset(asset) ? "video" : "photo",
+      // shared = sent, cancelled = closed the share sheet, unsupported = browser can't share
+      outcome,
+    });
 
     if (outcome === "unsupported") {
       setShareError("Sharing is not supported here. Open this gallery in Safari or Chrome on your phone.");
@@ -277,6 +291,13 @@ export function GalleryClient({
                   <a
                     href={asset.downloadUrl}
                     download
+                    onClick={() =>
+                      trackGaEvent("photo_download", {
+                        event_id: eventId,
+                        photo_number: queueNumber,
+                        file_type: isVideoAsset(asset) ? "video" : "photo",
+                      })
+                    }
                     className="inline-flex items-center gap-2 rounded-md bg-neutral-950 px-3 py-2 text-sm font-semibold text-white"
                   >
                     <Download size={16} />
@@ -284,7 +305,10 @@ export function GalleryClient({
                   </a>
                 </div>
                 {isVideoAsset(asset) ? (
-                  <GalleryVideo src={asset.viewUrl} />
+                  <GalleryVideo
+                    src={asset.viewUrl}
+                    onFirstPlay={() => trackGaEvent("video_play", { event_id: eventId, photo_number: queueNumber })}
+                  />
                 ) : asset.contentType.startsWith("image/") ? (
                   <button
                     type="button"
