@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent, type MouseEvent } from "react";
 import { faqs } from "@/components/landing/vibo-faqs";
+import { trackGaEvent, trackMetaEvent } from "@/lib/tracking";
 
 const playfair = Playfair_Display({
   subsets: ["latin"],
@@ -286,6 +287,8 @@ export function ViboLandingPage() {
         throw new Error(data.error ?? "Unable to submit booking request");
       }
 
+      trackGaEvent("generate_lead", { form: "booking_inquiry" });
+      trackMetaEvent("Lead", { content_name: "Booking inquiry" });
       setSubmitted(true);
       setBookingForm({
         name: "",
