@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ImageUp, Link2, LogOut, X } from "lucide-react";
+import { ImageUp, Link2, LogOut, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,10 @@ export function AdminEventsClient() {
   const [bannerLinkInput, setBannerLinkInput] = useState("");
   const [bannerLinkError, setBannerLinkError] = useState("");
   const [savingBannerLinkId, setSavingBannerLinkId] = useState<string | null>(null);
+  const [deleteModalEvent, setDeleteModalEvent] = useState<EventRow | null>(null);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [isDeletingEvent, setIsDeletingEvent] = useState(false);
   const bannerInputRef = useRef<HTMLInputElement>(null);
   const bannerEventIdRef = useRef<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -225,6 +229,44 @@ export function AdminEventsClient() {
     }
   }
 
+  function openDeleteModal(event: EventRow) {
+    setDeleteModalEvent(event);
+    setDeleteConfirmInput("");
+    setDeleteError("");
+  }
+
+  function closeDeleteModal() {
+    if (isDeletingEvent) return;
+    setDeleteModalEvent(null);
+    setDeleteConfirmInput("");
+    setDeleteError("");
+  }
+
+  async function deleteEvent(submitEvent: FormEvent<HTMLFormElement>) {
+    submitEvent.preventDefault();
+    if (!deleteModalEvent || deleteConfirmInput.trim() !== deleteModalEvent.name.trim()) return;
+
+    setIsDeletingEvent(true);
+    setDeleteError("");
+
+    try {
+      const response = await fetch(`/api/events/${deleteModalEvent.id}`, { method: "DELETE" });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error ?? "Unable to delete event");
+      }
+
+      setDeleteModalEvent(null);
+      setDeleteConfirmInput("");
+      await loadEvents();
+    } catch (removeError) {
+      setDeleteError(removeError instanceof Error ? removeError.message : "Unable to delete event");
+    } finally {
+      setIsDeletingEvent(false);
+    }
+  }
+
   async function createEvent() {
     setIsBusy(true);
     setError("");
@@ -408,6 +450,14 @@ export function AdminEventsClient() {
                     <Link className="rounded-md border border-neutral-300 px-3 py-2 text-sm font-semibold" href={`/booth/events/${event.id}`}>
                       Booth
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => openDeleteModal(event)}
+                      className="inline-flex items-center gap-2 rounded-md border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                    >
+                      <Trash2 size={16} />
+                      Delete
+                    </button>
                   </div>
                 </article>
               );
@@ -468,6 +518,59 @@ export function AdminEventsClient() {
                 </Button>
               ) : null}
               <Button type="button" variant="secondary" onClick={closeBannerLinkModal}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {deleteModalEvent ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 px-4 backdrop-blur-sm">
+          <form
+            onSubmit={(event) => void deleteEvent(event)}
+            className="w-full max-w-md rounded-md bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold">Delete event</h2>
+                <p className="mt-1 text-sm text-neutral-600">
+                  This permanently deletes <strong>{deleteModalEvent.name}</strong> with all its tickets, queue
+                  history, photos, videos, files and gallery banner. Guest gallery links will stop working. This
+                  cannot be undone.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeDeleteModal}
+                disabled={isDeletingEvent}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-50"
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <label className="mt-5 grid gap-2 text-sm font-semibold text-neutral-700">
+              Type the event name to confirm
+              <input
+                value={deleteConfirmInput}
+                onChange={(event) => setDeleteConfirmInput(event.target.value)}
+                autoFocus
+                disabled={isDeletingEvent}
+                placeholder={deleteModalEvent.name}
+                className="h-11 rounded-md border border-neutral-300 px-3 text-base outline-none focus:border-neutral-950"
+              />
+            </label>
+            {deleteError ? <p className="mt-3 rounded-md bg-rose-50 p-3 text-sm text-rose-800">{deleteError}</p> : null}
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                variant="danger"
+                disabled={isDeletingEvent || deleteConfirmInput.trim() !== deleteModalEvent.name.trim()}
+              >
+                {isDeletingEvent ? "Deleting..." : "Delete event"}
+              </Button>
+              <Button type="button" variant="secondary" onClick={closeDeleteModal} disabled={isDeletingEvent}>
                 Cancel
               </Button>
             </div>
