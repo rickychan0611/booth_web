@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ImageUp, Link2, LogOut, Mail, Trash2, X } from "lucide-react";
+import { Check, ImageUp, KeyRound, Link2, LogOut, Mail, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ export function AdminEventsClient() {
   const router = useRouter();
   const [events, setEvents] = useState<EventRow[]>([]);
   const [emailCounts, setEmailCounts] = useState<Record<string, number>>({});
+  const [copiedHostLinkId, setCopiedHostLinkId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [error, setError] = useState("");
@@ -275,6 +276,19 @@ export function AdminEventsClient() {
     }
   }
 
+  // The host link opens the full event gallery with no email (see src/app/host/[slug]).
+  async function copyHostLink(event: EventRow) {
+    if (!event.slug) return;
+    const link = `${window.location.origin}/host/${event.slug}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopiedHostLinkId(event.id);
+      window.setTimeout(() => setCopiedHostLinkId((current) => (current === event.id ? null : current)), 2000);
+    } catch {
+      window.prompt("Copy the host link:", link);
+    }
+  }
+
   async function createEvent() {
     setIsBusy(true);
     setError("");
@@ -459,6 +473,17 @@ export function AdminEventsClient() {
                       <Mail size={16} />
                       Emails ({emailCounts[event.id] ?? 0})
                     </Link>
+                    {event.slug ? (
+                      <button
+                        type="button"
+                        onClick={() => void copyHostLink(event)}
+                        title={`/host/${event.slug}`}
+                        className="inline-flex items-center gap-2 rounded-md border border-neutral-300 px-3 py-2 text-sm font-semibold"
+                      >
+                        {copiedHostLinkId === event.id ? <Check size={16} /> : <KeyRound size={16} />}
+                        {copiedHostLinkId === event.id ? "Copied!" : "Copy host link"}
+                      </button>
+                    ) : null}
                     <Link className="rounded-md border border-neutral-300 px-3 py-2 text-sm font-semibold" href={`/staff/events/${event.id}`}>
                       Staff
                     </Link>

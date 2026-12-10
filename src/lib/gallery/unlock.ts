@@ -5,6 +5,15 @@ import { uuidSchema } from "@/lib/validation";
 export const GALLERY_UNLOCK_COOKIE = "vibo_gallery_unlock";
 
 /**
+ * Cookie set by the host link (/host/<event-slug>). It holds the event's slug and unlocks
+ * that one event's gallery with no email. Renaming the event changes the slug, so old
+ * host links stop working.
+ */
+export function hostCookieName(eventId: string) {
+  return `vibo_host_${eventId}`;
+}
+
+/**
  * Tiles sent to visitors who have not entered an email, so the page looks like the real
  * gallery behind the email card. They are pictures only: no gallery link, name or download.
  */

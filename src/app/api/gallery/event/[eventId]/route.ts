@@ -4,6 +4,7 @@ import { handleRouteError, jsonError } from "@/lib/api";
 import { getAdminUser } from "@/lib/auth/admin";
 import {
   GALLERY_UNLOCK_COOKIE,
+  hostCookieName,
   LOCKED_BACKDROP_SESSIONS,
   readUnlockedEmail,
   recordGalleryLead,
@@ -97,13 +98,24 @@ export async function GET(
     const query = parseListQuery(new URL(request.url));
     const supabase = createServiceClient();
 
-    const unlockCookie = (await cookies()).get(GALLERY_UNLOCK_COOKIE)?.value;
-    const [adminUser, unlockedEmail] = await Promise.all([
+    const cookieStore = await cookies();
+    const unlockCookie = cookieStore.get(GALLERY_UNLOCK_COOKIE)?.value;
+    // Host link cookie: holds the event's slug. Only checked when present (hosts only).
+    const hostCookie = cookieStore.get(hostCookieName(eventId))?.value;
+    const [adminUser, unlockedEmail, isHost] = await Promise.all([
       getAdminUser(),
       readUnlockedEmail(supabase, unlockCookie),
+      hostCookie
+        ? supabase
+            .from("events")
+            .select("slug")
+            .eq("id", eventId)
+            .maybeSingle()
+            .then(({ data }) => Boolean(data?.slug) && data?.slug === hostCookie)
+        : Promise.resolve(false),
     ]);
     const isAdmin = Boolean(adminUser);
-    const locked = !isAdmin && !unlockedEmail;
+    const locked = !isAdmin && !unlockedEmail && !isHost;
 
     // The CSV export source includes guest phone numbers: admins only.
     if (query.metadataOnly && !isAdmin) {
@@ -133,7 +145,7 @@ export async function GET(
     }
 
     // A device unlocked at another event counts as a lead for this event too.
-    if (unlockedEmail && !isAdmin && page === 1) {
+    if (unlockedEmail && !isAdmin && !isHost && page === 1) {
       await recordGalleryLead(supabase, { eventId, email: unlockedEmail });
     }
 
