@@ -1,4 +1,5 @@
 import { readGalleryCache, writeGalleryCache } from "@/components/gallery/gallery-cache";
+import { buildShareCaption } from "@/lib/social";
 
 export type GalleryAsset = {
   id: string;
@@ -16,8 +17,26 @@ function assetFilename(asset: GalleryAsset) {
   return "vibo-photo.jpg";
 }
 
-function shareTextForAsset(asset: GalleryAsset, eventName: string) {
-  return asset.kind === "video" ? `My video from ${eventName}` : `My photo from ${eventName}`;
+export function shareTextForAsset(asset: GalleryAsset, eventName: string, hashtag?: string | null) {
+  return buildShareCaption({
+    eventName,
+    hashtag,
+    isVideo: asset.kind === "video" || asset.contentType.startsWith("video/"),
+  });
+}
+
+/**
+ * Copies the caption so guests can paste it on Instagram/Facebook, which drop shared text.
+ * Resolves false instead of throwing (no clipboard API, permission denied, page not focused).
+ */
+export async function copyShareCaption(caption: string): Promise<boolean> {
+  try {
+    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) return false;
+    await navigator.clipboard.writeText(caption);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function shareFileUrl(galleryToken: string, assetId: string) {
@@ -46,21 +65,19 @@ export async function loadShareFile(galleryToken: string, asset: GalleryAsset): 
 }
 
 export async function tryNativeShareAsset({
-  asset,
   eventName,
+  shareText,
   sharePageUrl,
   shareFile,
 }: {
-  asset: GalleryAsset;
   eventName: string;
+  shareText: string;
   sharePageUrl: string;
   shareFile?: File | null;
 }): Promise<NativeShareOutcome> {
   if (typeof navigator.share !== "function") {
     return "unsupported";
   }
-
-  const shareText = shareTextForAsset(asset, eventName);
 
   try {
     if (shareFile && navigator.canShare?.({ files: [shareFile] })) {

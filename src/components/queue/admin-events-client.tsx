@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Button } from "@/components/ui/button";
 import { readEventBranding } from "@/lib/events/branding";
 import type { EventRow } from "@/types/database";
+import { EventHashtagButton } from "@/components/queue/event-hashtag-button";
 
 export function AdminEventsClient() {
   const router = useRouter();
@@ -460,6 +461,7 @@ export function AdminEventsClient() {
                       <Link2 size={16} />
                       {hasBannerLink ? "Banner link" : "Banner link"}
                     </button>
+                    <EventHashtagButton event={event} onSaved={loadEvents} />
                     <Link
                       className="rounded-md border border-neutral-300 px-3 py-2 text-sm font-semibold"
                       href={`/gallery/event/${event.id}`}

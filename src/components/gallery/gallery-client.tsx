@@ -1,16 +1,30 @@
 "use client";
 
-import { Download, ImageIcon, Images, Play, Share2, Trash2, X } from "lucide-react";
+import { Check, Download, ImageIcon, Images, Play, Share2, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { GalleryFooter, GalleryHeader } from "@/components/gallery/gallery-chrome";
-import { loadShareFile, tryNativeShareAsset, type GalleryAsset } from "@/components/gallery/gallery-share";
+import {
+  copyShareCaption,
+  loadShareFile,
+  shareTextForAsset,
+  tryNativeShareAsset,
+  type GalleryAsset,
+} from "@/components/gallery/gallery-share";
 import { clearGalleryCache, fetchGalleryData } from "@/components/gallery/gallery-cache";
 import { GalleryVideo } from "@/components/gallery/gallery-video";
+import { InstagramIcon } from "@/components/ui/instagram-icon";
+import { INSTAGRAM_HANDLE, INSTAGRAM_URL } from "@/lib/social";
 import { trackGaEvent } from "@/lib/tracking";
 
 type GalleryData = {
-  event: { id: string; name: string; bannerUrl?: string | null; bannerLinkUrl?: string | null };
+  event: {
+    id: string;
+    name: string;
+    bannerUrl?: string | null;
+    bannerLinkUrl?: string | null;
+    hashtag?: string | null;
+  };
   assets: GalleryAsset[];
   ticket?: { queueNumber: number } | null;
 };
@@ -30,6 +44,7 @@ export function GalleryClient({
   const [eventId, setEventId] = useState<string | null>(null);
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [bannerLinkUrl, setBannerLinkUrl] = useState<string | null>(null);
+  const [eventHashtag, setEventHashtag] = useState<string | null>(null);
   const [assets, setAssets] = useState<GalleryAsset[]>([]);
   const [queueNumber, setQueueNumber] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -37,12 +52,19 @@ export function GalleryClient({
   const [sharingAssetId, setSharingAssetId] = useState<string | null>(null);
   const [shareFilesById, setShareFilesById] = useState<Record<string, File>>({});
   const [shareError, setShareError] = useState("");
+  const [showCaptionCopied, setShowCaptionCopied] = useState(false);
   const [enlargedAssetId, setEnlargedAssetId] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [deletingAssetId, setDeletingAssetId] = useState<string | null>(null);
 
   const enlargedAsset = assets.find((asset) => asset.id === enlargedAssetId) ?? null;
   const firstVideoAsset = assets.find(isVideoAsset);
+
+  useEffect(() => {
+    if (!showCaptionCopied) return;
+    const timer = window.setTimeout(() => setShowCaptionCopied(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [showCaptionCopied]);
 
   useEffect(() => {
     async function loadAdminSession() {
@@ -66,6 +88,7 @@ export function GalleryClient({
         setEventId(data.event.id);
         setBannerUrl(data.event.bannerUrl ?? null);
         setBannerLinkUrl(data.event.bannerLinkUrl ?? null);
+        setEventHashtag(data.event.hashtag ?? null);
         setAssets(data.assets);
         setQueueNumber(data.ticket?.queueNumber ?? null);
         trackGaEvent("photo_page_open", {
@@ -121,13 +144,19 @@ export function GalleryClient({
   async function handleShareClick(asset: GalleryAsset) {
     setSharingAssetId(asset.id);
     setShareError("");
+    setShowCaptionCopied(false);
 
+    const caption = shareTextForAsset(asset, eventName, eventHashtag);
+    // Instagram and Facebook drop the shared text, so also put the caption on the clipboard.
+    // Started before (not awaited ahead of) navigator.share, which needs the tap's user activation.
+    const captionCopied = copyShareCaption(caption);
     const outcome = await tryNativeShareAsset({
-      asset,
       eventName,
+      shareText: caption,
       sharePageUrl,
       shareFile: shareFilesById[asset.id] ?? null,
     });
+    const copied = await captionCopied;
 
     setSharingAssetId(null);
     trackGaEvent("photo_share", {
@@ -138,8 +167,17 @@ export function GalleryClient({
       outcome,
     });
 
+    if (copied) {
+      trackGaEvent("caption_copied", { event_id: eventId, photo_number: queueNumber });
+    }
+
     if (outcome === "unsupported") {
-      setShareError("Sharing is not supported here. Open this gallery in Safari or Chrome on your phone.");
+      setShareError(
+        "Sharing is not supported here. Open this gallery in Safari or Chrome on your phone." +
+          (copied ? " We copied the caption for you, so you can paste it when you post." : ""),
+      );
+    } else if (copied) {
+      setShowCaptionCopied(true);
     }
   }
 
@@ -328,6 +366,31 @@ export function GalleryClient({
               </article>
             ))}
           </section>
+
+          {!isLoading && !error ? (
+            <section className="mt-8 w-full max-w-3xl rounded-2xl bg-white p-5 text-center shadow-sm ring-1 ring-black/5 sm:p-6">
+              <p className="text-base font-bold">Loved the booth?</p>
+              <p className="mt-1 text-sm text-neutral-600">
+                Tag @{INSTAGRAM_HANDLE} when you post — we love seeing your photos!
+              </p>
+              <a
+                href={INSTAGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() =>
+                  trackGaEvent("follow_click", {
+                    event_id: eventId,
+                    photo_number: queueNumber,
+                    network: "instagram",
+                  })
+                }
+                className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-neutral-950 px-4 text-[15px] font-bold text-white shadow-sm transition-colors hover:bg-neutral-800 sm:w-auto sm:px-6"
+              >
+                <InstagramIcon size={18} className="shrink-0" />
+                Follow @{INSTAGRAM_HANDLE} on Instagram
+              </a>
+            </section>
+          ) : null}
         </div>
       </main>
 
@@ -359,6 +422,27 @@ export function GalleryClient({
         </div>
       ) : null}
 
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      >
+        {showCaptionCopied ? (
+          <div className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl bg-neutral-950 px-4 py-3 text-sm font-semibold text-white shadow-lg">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-300 text-neutral-950">
+              <Check size={16} aria-hidden="true" />
+            </span>
+            <span className="flex-1">Caption copied — paste it when you post</span>
+            <button
+              type="button"
+              onClick={() => setShowCaptionCopied(false)}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
+              aria-label="Dismiss"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

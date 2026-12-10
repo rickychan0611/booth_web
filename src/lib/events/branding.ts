@@ -2,6 +2,8 @@ export type EventBranding = {
   galleryBannerR2Key?: string;
   galleryBannerContentType?: string;
   galleryBannerLinkUrl?: string;
+  /** Event hashtag for guest share captions, without "#". Unset = built from the event name. */
+  eventHashtag?: string;
 };
 
 export function readEventBranding(value: unknown): EventBranding {
@@ -20,6 +22,7 @@ export function readEventBranding(value: unknown): EventBranding {
         : undefined,
     galleryBannerLinkUrl:
       typeof branding.galleryBannerLinkUrl === "string" ? branding.galleryBannerLinkUrl : undefined,
+    eventHashtag: typeof branding.eventHashtag === "string" ? branding.eventHashtag : undefined,
   };
 }
 
