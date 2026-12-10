@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hashSecret } from "@/lib/codes";
 import { handleRouteError, jsonError } from "@/lib/api";
 import { readEventBranding } from "@/lib/events/branding";
+import { eventHashtag } from "@/lib/social";
 import { serializeGalleryAssets } from "@/lib/gallery/assets";
 import { createPresignedGetUrl } from "@/lib/r2/urls";
 import { createServiceClient } from "@/lib/supabase/server";
@@ -53,6 +54,7 @@ export async function GET(
         name: eventResult.data.name,
         bannerUrl,
         bannerLinkUrl: branding.galleryBannerLinkUrl ?? null,
+        hashtag: eventHashtag(eventResult.data.name, branding.eventHashtag),
       },
       ticket: {
         queueNumber: ticket.queue_number,

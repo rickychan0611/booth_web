@@ -64,6 +64,11 @@ export const galleryBannerLinkSchema = z.object({
     ),
 });
 
+export const eventHashtagSchema = z.object({
+  // Empty clears the override, so the hashtag is built from the event name again.
+  hashtag: z.string().max(100, "Hashtag is too long"),
+});
+
 export const manualTicketSchema = z.object({
   eventId: uuidSchema,
   paymentMethod: paymentMethodSchema.exclude(["stripe"]),
